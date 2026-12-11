@@ -263,3 +263,85 @@ async def test_planner_research_task_does_not_require_coder(
     assert "coder" not in roles
     assert roles[-1] == "verifier"
 
+
+@pytest.mark.asyncio
+async def test_demo_planner_routes_computation_to_coder(
+    planner,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        "atlas.app.agents.planner.is_demo",
+        lambda: True,
+    )
+
+    async def fail_llm(**kwargs):
+        pytest.fail("Demo planning must not call the LLM.")
+
+    monkeypatch.setattr(
+        "atlas.app.agents.planner.complete_json",
+        fail_llm,
+    )
+
+    result = await planner.run(
+        task={
+            "goal": (
+                "Calculate the mean and median of "
+                "[10, 20, 20, 30, 40, 15, 20] using Python statistics."
+            )
+        },
+        step={
+            "title": "Create plan",
+            "detail": "Plan the computation.",
+        },
+    )
+
+    assert result.status == "success"
+    assert result.metadata["demo"] is True
+    assert result.metadata["simulated"] is False
+
+    roles = [
+        item["role"]
+        for item in result.content["steps"]
+    ]
+
+    assert roles == ["coder", "verifier"]
+
+
+@pytest.mark.asyncio
+async def test_demo_planner_keeps_research_on_browser(
+    planner,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        "atlas.app.agents.planner.is_demo",
+        lambda: True,
+    )
+
+    async def fail_llm(**kwargs):
+        pytest.fail("Demo planning must not call the LLM.")
+
+    monkeypatch.setattr(
+        "atlas.app.agents.planner.complete_json",
+        fail_llm,
+    )
+
+    result = await planner.run(
+        task={
+            "goal": "Research the benefits of Python for backend development."
+        },
+        step={
+            "title": "Create plan",
+            "detail": "Plan the research.",
+        },
+    )
+
+    assert result.status == "success"
+    assert result.metadata["demo"] is True
+    assert result.metadata["simulated"] is True
+
+    roles = [
+        item["role"]
+        for item in result.content["steps"]
+    ]
+
+    assert roles == ["browser", "verifier"]

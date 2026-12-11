@@ -460,3 +460,59 @@ async def test_browser_demo_mode_returns_simulated_answer(
     assert "SIMULATED RESEARCH RESULT" in output.content["report"]
     assert output.metadata["mock_fallback"] is True
     assert output.metadata["search_result_count"] == 0
+
+@pytest.mark.asyncio
+async def test_browser_handles_all_page_fetch_failures(
+    agent, task, step, monkeypatch
+):
+    """All page fetch failures should produce a partial result."""
+
+    captured = {}
+
+    async def fake_search(query, max_results=5):
+        return make_search_results(2)
+
+    async def fake_fetch_page(url, max_chars=3500):
+        raise WebToolError("Page request timed out")
+
+    async def fake_working_context(**kwargs):
+        return ""
+
+    async def fake_complete_json(**kwargs):
+        captured["prompt"] = kwargs["prompt"]
+        return {
+            "report": "A preliminary report based on search snippets [1] [2].",
+            "conflicts": [],
+        }
+
+    monkeypatch.setattr(
+        "atlas.app.agents.browser.search", fake_search
+    )
+    monkeypatch.setattr(
+        "atlas.app.agents.browser.fetch_page", fake_fetch_page
+    )
+    monkeypatch.setattr(
+        "atlas.app.agents.browser.working_context",
+        fake_working_context,
+    )
+    monkeypatch.setattr(
+        "atlas.app.agents.browser.complete_json",
+        fake_complete_json,
+    )
+
+    output = await agent.run(task, step)
+
+    assert output.status == "partial"
+    assert output.metadata["pages_attempted"] == 2
+    assert output.metadata["pages_fetched"] == 0
+    assert len(output.metadata["page_errors"]) == 2
+
+    assert all(
+        source["page_status"] == "fetch_failed"
+        for source in output.content["sources"]
+    )
+
+    assert "Search snippet 1" in captured["prompt"]
+    assert "Search snippet 2" in captured["prompt"]
+    assert "PAGE STATUS: fetch_failed" in captured["prompt"]
+    assert output.content["simulated"] is False

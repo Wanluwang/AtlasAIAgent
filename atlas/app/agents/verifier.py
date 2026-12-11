@@ -5,7 +5,10 @@ Verifier Agent
 Responsible for checking task execution results and deciding
 whether the task output satisfies the user's goal.
 """
-
+import ast
+import math
+import re
+import statistics
 import json
 from typing import Any
 from datetime import datetime, timezone
@@ -252,6 +255,166 @@ class VerifierAgent(BaseAgent):
             "verification_mode": "demo_rule_based",
             "quality_issues": issues,
         }
+    
+    def _verify_python_execution(
+        self,
+        task: Any,
+        outputs: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Verify actual Python execution using deterministic checks."""
+
+        issues = self._check_obvious_quality_issues(outputs)
+
+        coder_outputs = [
+            item
+            for item in outputs
+            if item["agent"] == "coder"
+        ]
+
+        if not coder_outputs:
+            issues.append("No Python execution output was found.")
+            content = {}
+        else:
+            content = coder_outputs[-1]["output"].get(
+                "content",
+                coder_outputs[-1]["output"],
+            )
+
+        if not isinstance(content, dict):
+            content = {}
+            issues.append("Python execution output is invalid.")
+
+        goal = self._get_value(task, "goal", "")
+
+        match = re.search(r"\[[^\]]*\]", goal)
+
+        if not match:
+            issues.append(
+                "Could not find a numeric list in the task goal."
+            )
+            expected = None
+        else:
+            try:
+                data = ast.literal_eval(match.group(0))
+
+                if (
+                    not isinstance(data, list)
+                    or not data
+                    or not all(
+                        isinstance(value, (int, float))
+                        and not isinstance(value, bool)
+                        for value in data
+                    )
+                ):
+                    raise ValueError("Invalid numeric list.")
+
+                expected = {
+                    "count": len(data),
+                    "mean": statistics.mean(data),
+                    "median": statistics.median(data),
+                }
+
+            except (ValueError, SyntaxError, TypeError) as exc:
+                expected = None
+                issues.append(
+                    f"Could not calculate expected results: {exc}"
+                )
+
+        returncode = content.get("returncode")
+        timed_out = content.get("timed_out", False)
+        stdout = content.get("stdout", "")
+
+        if returncode != 0:
+            issues.append(
+                f"Python process did not exit successfully. "
+                f"Return code: {returncode!r}."
+            )
+
+        if timed_out:
+            issues.append("Python execution timed out.")
+
+        if content.get("ok") is not True:
+            issues.append("Coder did not report successful execution.")
+
+        if content.get("simulated") is not False:
+            issues.append(
+                "Execution is not explicitly identified as real Python execution."
+            )
+
+        if not isinstance(content.get("code"), str) or not content["code"].strip():
+            issues.append("Executed Python source code is missing.")
+
+        if not isinstance(stdout, str) or not stdout.strip():
+            issues.append("Python stdout is empty.")
+
+        if expected is not None and isinstance(stdout, str):
+            count_match = re.search(
+                r"Count:\s*(\d+)",
+                stdout,
+                re.IGNORECASE,
+            )
+            mean_match = re.search(
+                r"Mean:\s*([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)",
+                stdout,
+                re.IGNORECASE,
+            )
+            median_match = re.search(
+                r"Median:\s*([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)",
+                stdout,
+                re.IGNORECASE,
+            )
+
+            if not count_match:
+                issues.append("Python stdout is missing Count.")
+            elif int(count_match.group(1)) != expected["count"]:
+                issues.append("Count does not match the task input.")
+
+            for label, result_match in (
+                ("Mean", mean_match),
+                ("Median", median_match),
+            ):
+                if not result_match:
+                    issues.append(
+                        f"Python stdout is missing {label}."
+                    )
+                    continue
+
+                actual = float(result_match.group(1))
+                expected_value = expected[label.lower()]
+
+                if not math.isclose(
+                    actual,
+                    expected_value,
+                    rel_tol=1e-9,
+                    abs_tol=1e-9,
+                ):
+                    issues.append(
+                        f"{label} mismatch: expected "
+                        f"{expected_value}, got {actual}."
+                    )
+
+        passed = not issues
+
+        return {
+            "passed": passed,
+            "confidence": 1.0 if passed else 0.0,
+            "notes": (
+                "Python execution checks passed. The process exited "
+                "successfully, and Count, Mean, and Median match "
+                "independent calculations from the task input. "
+                "This is deterministic execution verification, "
+                "not an external factual assessment."
+                if passed
+                else (
+                    "Python execution verification failed:\n"
+                    + "\n".join(issues)
+                )
+            ),
+            "missing_information": [],
+            "simulated": False,
+            "verification_mode": "python_execution_rule_based",
+            "quality_issues": issues,
+        }
     async def _build_verification_prompt(
         self,
         task: Any,
@@ -361,7 +524,27 @@ Never return "true" or "false" as strings.
                 ).get("simulated") is True
                 for item in outputs
             )
+            goal = self._get_value(task, "goal", "").lower()
 
+            is_python_statistics_task = (
+                any(
+                    keyword in goal
+                    for keyword in ("mean", "median", "average")
+                )
+                and re.search(r"\[[^\]]*\]", goal) is not None
+            )
+
+            has_python_execution = any(
+                item["agent"] == "coder"
+                and isinstance(item["output"], dict)
+                and (
+                    "returncode" in item["output"]
+                    or "returncode" in item["output"].get(
+                        "content", {}
+                    )
+                )
+                for item in outputs
+            )
             if has_simulated_output:
                 verification = self._verify_demo_outputs(outputs)
                 verification.update({
@@ -384,6 +567,37 @@ Never return "true" or "false" as strings.
                     if verification["passed"]
                     else "Demo workflow check failed."
                 )
+            elif (
+                is_python_statistics_task
+                and has_python_execution
+            ):
+                verification = self._verify_python_execution(
+                    task,
+                    outputs,
+                )
+
+                verification.update({
+                    "verified_at": timestamp,
+                    "confidence_disclosure": (
+                        "This score reflects deterministic Python "
+                        "execution checks and independent calculation "
+                        "from the task input. It is not an external "
+                        "factual accuracy assessment."
+                    ),
+                })
+
+                status = (
+                    "success"
+                    if verification["passed"]
+                    else "rework_required"
+                )
+
+                message = (
+                    "Python execution verification passed."
+                    if verification["passed"]
+                    else "Python execution verification failed."
+                )    
+            
             else:
                 prompt, outputs, memory_notes = (
                     await self._build_verification_prompt(task, step)

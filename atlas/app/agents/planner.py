@@ -8,7 +8,7 @@ Converts a user's goal into a validated execution plan.
 from typing import Any
 from atlas.app.memory import episodic_recall
 from atlas.app.agents.base import AgentOutput, BaseAgent
-from atlas.app.llm import complete_json
+from atlas.app.llm import complete_json, is_demo
 
 
 class PlannerAgent(BaseAgent):
@@ -75,7 +75,117 @@ class PlannerAgent(BaseAgent):
             "\n\nRecent Episodic Memory:\n"
             f"{memory_context}"
         )
+        
+        if is_demo():
+            goal = (
+                task.get("goal", "")
+                if isinstance(task, dict)
+                else getattr(task, "goal", "")
+            ).lower()
 
+            computation_keywords = (
+                "calculate",
+                "compute",
+                "mean",
+                "median",
+                "average",
+                "standard deviation",
+                "statistics",
+                "variance",
+                "sum",
+                "sort",
+                "data analysis",
+                "using python",
+                "execute python",
+                "run python",
+            )
+
+            requires_coder = any(
+                keyword in goal
+                for keyword in computation_keywords
+            )
+
+            if requires_coder:
+                demo_plan = {
+                    "summary": (
+                        "Execute the requested computation using "
+                        "real Python code in demo mode."
+                    ),
+                    "steps": [
+                        {
+                            "role": "coder",
+                            "title": "Execute Python computation",
+                            "detail": (
+                                "Write and execute Python code using "
+                                "the standard library. Return the "
+                                "actual source code, stdout, stderr, "
+                                "and process exit code."
+                            ),
+                        },
+                        {
+                            "role": "verifier",
+                            "title": "Verify Python execution result",
+                            "detail": (
+                                "Check that Python execution completed, "
+                                "the process exit code is zero, and "
+                                "the computation output is present. "
+                                "Do not treat execution as proof of "
+                                "independent factual correctness."
+                            ),
+                        },
+                    ],
+                }
+
+                return AgentOutput(
+                    agent=self.name,
+                    status="success",
+                    content=self._validate_plan(demo_plan),
+                    metadata={
+                        "fallback": False,
+                        "fallback_reason": None,
+                        "demo": True,
+                        "simulated": False,
+                    },
+                )
+
+            demo_plan = {
+                "summary": (
+                    "Demo plan: simulate the requested task "
+                    "without relying on a live LLM provider."
+                ),
+                "steps": [
+                    {
+                        "role": "browser",
+                        "title": "Gather demonstration information",
+                        "detail": (
+                            "Generate clearly labeled simulated information "
+                            "relevant to the user's goal. Do not claim "
+                            "that external research was performed."
+                        ),
+                    },
+                    {
+                        "role": "verifier",
+                        "title": "Verify the demonstration result",
+                        "detail": (
+                            "Check that the simulated output is present, "
+                            "clearly labeled, and does not claim to be "
+                            "verified real-world research."
+                        ),
+                    },
+                ],
+            }
+
+            return AgentOutput(
+                agent=self.name,
+                status="success",
+                content=self._validate_plan(demo_plan),
+                metadata={
+                    "fallback": False,
+                    "fallback_reason": None,
+                    "demo": True,
+                    "simulated": True,
+                },
+            )
         prompt = f"""
 {context}
 

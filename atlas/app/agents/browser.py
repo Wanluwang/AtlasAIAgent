@@ -161,7 +161,7 @@ class BrowserAgent(BaseAgent):
             )
 
         # Demo mode: return simulated research without calling web search.
-        if settings.browser_demo_mode:
+        if settings.demo or settings.browser_demo_mode:
             mock_report = (
                 "DEMO MODE — SIMULATED RESEARCH RESULT\n\n"
                 f"Research topic: {query}\n\n"
@@ -395,7 +395,17 @@ class BrowserAgent(BaseAgent):
 
         return AgentOutput(
             agent=self.name,
-            status="success" if model_error is None else "partial",
+            status=(
+                "partial"
+                if (
+                    model_error is not None
+                    or not any(
+                        source["page_status"] == "fetched"
+                        for source in sources
+                    )
+                )
+                else "success"
+            ),
             content={
                 "report": report,
                 "sources": [

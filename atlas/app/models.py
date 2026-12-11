@@ -121,6 +121,7 @@ class Task(AtlasBaseModel):
 
     status: TaskStatus = TaskStatus.QUEUED
     steps: list[PlanStep] = Field(default_factory=list)
+    planner_metadata: dict[str, Any] = Field(default_factory=dict)
 
     risk_assessment: RiskAssessment | None = None
     requires_approval: StrictBool = False
@@ -131,6 +132,7 @@ class Task(AtlasBaseModel):
     
     # Verification
     verified: StrictBool | None = None
+    workflow_check_passed: StrictBool | None = None
     verification: dict[str, Any] = Field(default_factory=dict)
 
     created_at: datetime = Field(default_factory=utc_now)

@@ -391,3 +391,98 @@ async def test_verifier_accepts_simulated_browser_output_in_demo_mode(
     assert output.content["simulated"] is True
     assert output.content["verification_mode"] == "demo_rule_based"
     assert "not fact-checked" in output.content["notes"].lower()
+    
+@pytest.mark.asyncio
+async def test_verifier_checks_real_python_statistics_execution(
+    agent,
+    task,
+    verify_step,
+    monkeypatch,
+):
+    mock_memory(monkeypatch)
+
+    async def unexpected_llm_call(**kwargs):
+        pytest.fail("Python execution verification must not call the LLM.")
+
+    monkeypatch.setattr(
+        "atlas.app.agents.verifier.complete_json",
+        unexpected_llm_call,
+    )
+
+    task.goal = (
+        "Calculate the mean and median of "
+        "[10, 20, 20, 30, 40, 15, 20] using Python statistics."
+    )
+
+    task.steps[0].output = {
+        "ok": True,
+        "simulated": False,
+        "returncode": 0,
+        "timed_out": False,
+        "code": (
+            "import statistics\n"
+            "data = [10, 20, 20, 30, 40, 15, 20]\n"
+            "print('Count:', len(data))\n"
+            "print('Mean:', statistics.mean(data))\n"
+            "print('Median:', statistics.median(data))\n"
+        ),
+        "stdout": (
+            "Count: 7\n"
+            "Mean: 22.142857142857142\n"
+            "Median: 20\n"
+        ),
+        "stderr": "",
+    }
+
+    output = await agent.run(task, verify_step)
+
+    assert output.status == "success"
+    assert output.content["passed"] is True
+    assert output.content["simulated"] is False
+    assert (
+        output.content["verification_mode"]
+        == "python_execution_rule_based"
+    )
+    assert "Count, Mean, and Median match" in output.content["notes"]
+
+
+@pytest.mark.asyncio
+async def test_verifier_rejects_incorrect_python_statistics_result(
+    agent,
+    task,
+    verify_step,
+    monkeypatch,
+):
+    mock_memory(monkeypatch)
+
+    async def unexpected_llm_call(**kwargs):
+        pytest.fail("Python execution verification must not call the LLM.")
+
+    monkeypatch.setattr(
+        "atlas.app.agents.verifier.complete_json",
+        unexpected_llm_call,
+    )
+
+    task.goal = "Calculate the mean and median of [10, 20, 30]."
+
+    task.steps[0].output = {
+        "ok": True,
+        "simulated": False,
+        "returncode": 0,
+        "timed_out": False,
+        "code": "print('Mean:', 999)\nprint('Median:', 20)",
+        "stdout": "Count: 3\nMean: 999\nMedian: 20\n",
+        "stderr": "",
+    }
+
+    output = await agent.run(task, verify_step)
+
+    assert output.status == "rework_required"
+    assert output.content["passed"] is False
+    assert output.content["verification_mode"] == (
+        "python_execution_rule_based"
+    )
+    assert any(
+        "Mean" in issue
+        for issue in output.content["quality_issues"]
+    )

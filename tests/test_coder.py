@@ -30,11 +30,15 @@ def execution_result(
     ok=True,
     stdout="42\n",
     stderr="",
+    returncode=0,
+    timed_out=False,
 ):
     return {
         "ok": ok,
         "stdout": stdout,
         "stderr": stderr,
+        "returncode": returncode,
+        "timed_out": timed_out,
     }
 
 
@@ -109,6 +113,9 @@ async def test_coder_successful_execution(
     assert output.content["stderr"] == ""
     assert output.metadata["execution_attempts"] == 1
     assert output.metadata["correction_count"] == 0
+    assert output.content["returncode"] == 0
+    assert output.content["timed_out"] is False
+    assert output.content["execution_records"][0]["returncode"] == 0
 
 
 # ==================================
@@ -284,6 +291,7 @@ async def test_coder_preserves_final_execution_failure(
             ok=False,
             stdout="partial output\n",
             stderr="ValueError: bad input",
+            returncode=1,
         )
 
     mock_dependencies(
@@ -309,6 +317,8 @@ async def test_coder_preserves_final_execution_failure(
         "Code execution failed; the following is a written answer"
         in output.content["message"]
     )
+    assert output.content["returncode"] == 1
+    assert output.content["timed_out"] is False
 
 
 @pytest.mark.asyncio

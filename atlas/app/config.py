@@ -53,8 +53,13 @@ class Settings(BaseSettings):
         "gemini",
         "groq",
         "ollama",
-    ] = "auto"
+        ] = "auto"
+
+    # Global demo mode
+    demo: bool = False
+
     browser_demo_mode: bool = False
+
     provider_order: str = (
         "anthropic,cerebras,gemini,groq,ollama"
     )

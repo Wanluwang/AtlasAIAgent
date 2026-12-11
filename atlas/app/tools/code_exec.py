@@ -218,6 +218,8 @@ async def run_python(
             "ok": bool,
             "stdout": str,
             "stderr": str,
+            "returncode": int | None,
+            "timed_out": bool,
         }
     """
 
@@ -226,6 +228,8 @@ async def run_python(
             "ok": False,
             "stdout": "",
             "stderr": "Python code must be a non-empty string.",
+            "returncode": None,
+            "timed_out": False,
         }
 
     if (
@@ -241,9 +245,10 @@ async def run_python(
                 f"Timeout must be an integer between 1 and "
                 f"{MAX_TIMEOUT} seconds."
             ),
+            "returncode": None,
+            "timed_out": False,
         }
 
-    # Check dangerous code before creating a subprocess.
     try:
         _check_code_safety(code)
     except CodeExecutionError as exc:
@@ -251,12 +256,13 @@ async def run_python(
             "ok": False,
             "stdout": "",
             "stderr": str(exc),
+            "returncode": None,
+            "timed_out": False,
         }
 
     process = None
 
     try:
-        # TemporaryDirectory cleans up the script after execution.
         with tempfile.TemporaryDirectory(
             prefix="atlas_python_"
         ) as temp_dir:
@@ -293,6 +299,8 @@ async def run_python(
                         f"Execution timed out after {timeout} seconds. "
                         "The process was terminated."
                     ),
+                    "returncode": None,
+                    "timed_out": True,
                 }
 
             stdout = _truncate(
@@ -309,6 +317,8 @@ async def run_python(
                 "ok": process.returncode == 0,
                 "stdout": stdout,
                 "stderr": stderr,
+                "returncode": process.returncode,
+                "timed_out": False,
             }
 
     except Exception as exc:
@@ -322,4 +332,6 @@ async def run_python(
                 f"Execution infrastructure error: "
                 f"{type(exc).__name__}: {exc}"
             ),
+            "returncode": None,
+            "timed_out": False,
         }

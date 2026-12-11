@@ -146,6 +146,7 @@ class Orchestrator:
             "task_id": task.id,
             "goal": task.goal,
             "status": task.status.value,
+            "planner_metadata": task.planner_metadata,
             "steps": [
                 step.model_dump(mode="json")
                 for step in task.steps
@@ -413,7 +414,7 @@ class Orchestrator:
                     raise RuntimeError(
                         "Planner failed to create an execution plan."
                     )
-
+                task.planner_metadata = planner_output.metadata or {}
                 plan_data = planner_output.content or {}
                 raw_steps = plan_data.get("steps", [])
 
@@ -500,7 +501,10 @@ class Orchestrator:
 
                 needs_approval = (
                     risk_data.get("requires_approval") is True
-                    or not assessment_complete
+                    or (
+                        not assessment_complete
+                        and not settings.demo
+                    )
                 )
 
                 
@@ -658,18 +662,32 @@ class Orchestrator:
                     verification = verifier_output.content or {}
 
                     task.verification = verification
-                    task.verified = (
+
+                    verification_passed = (
                         verifier_output.status == "success"
                         and verification.get("passed") is True
-                        and verification.get("verification_mode") != "demo_rule_based"
                     )
+
+                    is_demo_verification = (
+                        verification.get("verification_mode") == "demo_rule_based"
+                    )
+
+                    task.verified = (
+                        verification_passed
+                        and not is_demo_verification
+                    )
+
+                    task.workflow_check_passed = verification_passed
 
                     self._emit(
                         task_id,
                         "verification_completed",
                         "Verification completed.",
                         {
-                            "passed": task.verified,
+                            "passed": verification_passed,
+                            "verified": task.verified,
+                            "workflow_check_passed": task.workflow_check_passed,
+                            "verification_mode": verification.get("verification_mode"),
                             "verifier_status": verifier_output.status,
                             "confidence": verification.get("confidence"),
                             "notes": verification.get("notes", ""),
@@ -677,11 +695,6 @@ class Orchestrator:
                         },
                     )
 
-                    # Verification passed: stop the rework loop.
-                    verification_passed = (
-                        verifier_output.status == "success"
-                        and verification.get("passed") is True
-                    )
                     if verification_passed:
                         verified = True
                         break
@@ -841,6 +854,11 @@ class Orchestrator:
                     "steps": step_results,
                     "verification": task.verification,
                     "verified": task.verified,
+                    "workflow_check_passed": task.workflow_check_passed,
+                    "simulated": (
+                        task.verification.get("verification_mode") == "demo_rule_based"
+                    ),
+                    "verification_mode": task.verification.get("verification_mode"),
                 }
 
 
@@ -862,10 +880,17 @@ class Orchestrator:
                         task_id,
                     )
 
+                completion_message = (
+                    "Demo workflow completed. Output is simulated "
+                    "and has not been factually verified."
+                    if task.result.get("simulated")
+                    else "Task completed successfully."
+                )
+
                 self._set_status(
                     task_id,
                     TaskStatus.COMPLETED,
-                    "Task completed successfully.",
+                    completion_message,
                 )
 
         except asyncio.CancelledError:
@@ -910,6 +935,8 @@ class Orchestrator:
                     "error": task.error,
                 },
             )
+            # Release approval event after the task reaches a terminal state.
+            self.approval_events.pop(task_id, None)
 
             try:
                 await working_cleanup(task_id)

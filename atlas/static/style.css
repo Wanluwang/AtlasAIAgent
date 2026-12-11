@@ -236,6 +236,15 @@ button#run-task-btn,
     max-width: 100%;
     overflow-wrap: anywhere;
 }
+.demo-warning {
+    color: var(--warning);
+    background: rgba(251, 191, 36, 0.10);
+    border: 1px solid var(--warning);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-weight: 700;
+    font-size: 13px;
+}
 .step-output {
     max-width: 100%;
     min-width: 0;

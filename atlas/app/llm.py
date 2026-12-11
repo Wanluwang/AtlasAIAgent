@@ -105,6 +105,15 @@ def _check_ollama() -> bool:
 
 def _detect_provider_uncached() -> ModelConfig:
     """Detect the first available provider in configured order."""
+    
+    # Force global demo mode when ATLAS_DEMO=1.
+    if settings.demo:
+        logger.info("Global demo mode enabled. Skipping live provider detection.")
+        return ModelConfig(
+            provider="demo",
+            model="demo",
+            demo=True,
+        )
 
     if settings.llm_provider != "auto":
         selected = settings.llm_provider
@@ -424,9 +433,7 @@ async def complete(
     max_tokens: int = 1024,
 ) -> str:
     """
-    Generate a text response using the initialized cloud provider.
-
-    Demo and Ollama support will be added in subsequent steps.
+    Generate a text response using the initialized LLM provider.
     """
 
     if not prompt.strip():
@@ -449,7 +456,7 @@ async def complete(
 
     for attempt in range(settings.llm_max_retries + 1):
         try:
-            return await asyncio.wait_for(
+            response = await asyncio.wait_for(
                 _complete_once(
                     config,
                     prompt,
@@ -460,12 +467,21 @@ async def complete(
                 timeout=settings.llm_timeout,
             )
 
+            if not isinstance(response, str) or not response.strip():
+                raise LLMError(
+                    f"Provider '{config.provider}' returned an empty response."
+                )
+
+            return response
+
         except Exception as exc:
             if _is_auth_error(exc):
                 raise LLMAuthenticationError(
                     f"Authentication failed for provider "
                     f"'{config.provider}'. Check its API key and permissions."
                 ) from exc
+            if isinstance(exc, LLMError):
+                raise
 
             last_error = exc
 

@@ -326,19 +326,61 @@ function renderSteps(steps) {
         const isCoder =
             step.agent?.toLowerCase() === "coder";
 
+        const executionOutput =
+            output?.content &&
+            typeof output.content === "object"
+                ? output.content
+                : output;
+        
         if (isCoder && output && typeof output === "object") {
-            // Python execution result.
-            if (output.stdout) {
+            // Actual Python process status.
+            const executionStatus =
+                executionOutput?.timed_out === true
+                    ? "Timed Out"
+                    : executionOutput?.returncode === 0
+                        ? "Succeeded"
+                        : executionOutput?.returncode !== null &&
+                        executionOutput?.returncode !== undefined
+                            ? "Failed"
+                            : "Not Available";
+
+            card.appendChild(
+                createTextElement(
+                    "strong",
+                    `Execution Status: ${executionStatus}`
+                )
+            );
+
+            card.appendChild(
+                createTextElement(
+                    "span",
+                    `Process Exit Code: ${
+                        executionOutput?.returncode === null ||
+                        executionOutput?.returncode === undefined
+                            ? "N/A"
+                            : executionOutput.returncode
+                    }`
+                )
+            );
+
+            if (executionOutput?.timed_out === true) {
                 card.appendChild(
                     createTextElement(
-                        "strong",
-                        "Execution Result"
+                        "p",
+                        "Execution exceeded its timeout and the process was terminated."
                     )
+                );
+            }
+
+            // Python execution result.
+            if (executionOutput?.stdout) {
+                card.appendChild(
+                    createTextElement("strong", "Execution Result")
                 );
 
                 const stdout = createTextElement(
                     "pre",
-                    output.stdout
+                    executionOutput.stdout
                 );
 
                 stdout.className = "step-output";
@@ -346,17 +388,14 @@ function renderSteps(steps) {
             }
 
             // Generated Python code.
-            if (output.code) {
+            if (executionOutput?.code) {
                 card.appendChild(
-                    createTextElement(
-                        "strong",
-                        "Generated Python Code"
-                    )
+                    createTextElement("strong", "Generated Python Code")
                 );
 
                 const code = createTextElement(
                     "pre",
-                    output.code
+                    executionOutput.code
                 );
 
                 code.className = "step-output";
@@ -364,20 +403,17 @@ function renderSteps(steps) {
             }
 
             // Full execution history.
-            if (Array.isArray(output.execution_records)) {
+            if (Array.isArray(executionOutput?.execution_records)) {
                 const details = document.createElement("details");
 
                 details.appendChild(
-                    createTextElement(
-                        "summary",
-                        "Execution Details"
-                    )
+                    createTextElement("summary", "Execution Details")
                 );
 
                 const records = createTextElement(
                     "pre",
                     JSON.stringify(
-                        output.execution_records,
+                        executionOutput.execution_records,
                         null,
                         2
                     )
@@ -389,13 +425,38 @@ function renderSteps(steps) {
             }
 
         } else if (output && Object.keys(output).length > 0) {
-            const outputElement = createTextElement(
-                "pre",
-                JSON.stringify(output, null, 2)
-            );
+            const content = output.content;
 
-            outputElement.className = "step-output";
-            card.appendChild(outputElement);
+            if (content && typeof content === "object" && content.report) {
+                card.appendChild(
+                    createTextElement("strong", "Research Report")
+                );
+
+                const report = createTextElement(
+                    "pre",
+                    content.report
+                );
+
+                report.className = "step-output";
+                card.appendChild(report);
+
+                if (content.simulated === true) {
+                    card.appendChild(
+                        createTextElement(
+                            "strong",
+                            "DEMO MODE — SIMULATED OUTPUT"
+                        )
+                    );
+                }
+            } else {
+                const outputElement = createTextElement(
+                    "pre",
+                    JSON.stringify(output, null, 2)
+                );
+
+                outputElement.className = "step-output";
+                card.appendChild(outputElement);
+            }
         }
 
         elements.stepList.appendChild(card);
@@ -577,8 +638,31 @@ function renderAnswer(snapshot) {
     }
 
     const result = snapshot.result;
+    const verification = snapshot.verification || {};
 
-    // Main answer.
+    const isSimulated =
+        result.simulated === true ||
+        verification.simulated === true ||
+        result.verification_mode === "demo_rule_based" ||
+        verification.verification_mode === "demo_rule_based";
+
+    if (isSimulated) {
+        elements.answerContent.appendChild(
+            createTextElement(
+                "p",
+                "DEMO MODE — SIMULATED OUTPUT",
+                "demo-warning"
+            )
+        );
+
+        elements.answerContent.appendChild(
+            createTextElement(
+                "p",
+                "This content is simulated. No live sources were retrieved, and the research has not been fact-checked."
+            )
+        );
+    }
+
     const answer = result.answer || result.summary;
 
     if (answer) {
@@ -587,7 +671,6 @@ function renderAnswer(snapshot) {
         );
     }
 
-    // Generated code, if available.
     if (result.code) {
         elements.answerContent.appendChild(
             createTextElement("h3", "Generated Code")
@@ -598,7 +681,6 @@ function renderAnswer(snapshot) {
         elements.answerContent.appendChild(code);
     }
 
-    // Execution result, if available.
     if (result.stdout) {
         elements.answerContent.appendChild(
             createTextElement("h3", "Execution Result")
@@ -618,6 +700,7 @@ function renderAnswer(snapshot) {
         );
     }
 }
+
 function renderSnapshot(snapshot) {
     if (!snapshot) return;
 
@@ -633,6 +716,19 @@ function renderSnapshot(snapshot) {
     renderAnswer(snapshot);
     // Execution plan.
     renderSteps(snapshot.steps || []);
+
+    // Planner fallback warning.
+    const plannerMetadata = snapshot.planner_metadata || {};
+
+    if (plannerMetadata.fallback === true) {
+        const warning = createTextElement(
+            "p",
+            `Planner Fallback: ${plannerMetadata.fallback_reason || "The original plan could not be generated."}`
+        );
+
+        warning.className = "error-message";
+        elements.finalReport.appendChild(warning);
+    }
 
     // Agent statuses.
     renderAgents(snapshot);
@@ -657,11 +753,53 @@ function renderSnapshot(snapshot) {
 
         const verification = snapshot.verification || {};
 
-        if (verification.verification_mode === "demo_rule_based") {
+        if (
+            verification.verification_mode === "demo_rule_based" ||
+            snapshot.result.simulated === true ||
+            verification.simulated === true
+        ) {
             elements.finalReport.appendChild(
                 createTextElement(
                     "p",
                     `Demo Workflow Check: ${verification.passed ? "Passed" : "Failed"}`
+                )
+            );
+
+            elements.finalReport.appendChild(
+                createTextElement(
+                    "p",
+                    "SIMULATED — Research content was not fact-checked."
+                )
+            );
+        } else if (
+            verification.verification_mode ===
+            "python_execution_rule_based"
+        ) {
+            elements.finalReport.appendChild(
+                createTextElement(
+                    "p",
+                    `Python Execution Verification: ${
+                        verification.passed ? "Passed" : "Failed"
+                    }`
+                )
+            );
+
+            elements.finalReport.appendChild(
+                createTextElement(
+                    "p",
+                    verification.notes ||
+                    "Results were checked against independent calculations."
+                )
+            );
+        } else if (
+            verification.verification_mode === "demo_rule_based"
+        ) {
+            elements.finalReport.appendChild(
+                createTextElement(
+                    "p",
+                    `Demo Workflow Check: ${
+                        verification.passed ? "Passed" : "Failed"
+                    }`
                 )
             );
 

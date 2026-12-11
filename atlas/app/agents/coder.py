@@ -4,7 +4,7 @@ Coder Agent
 
 Responsible for generating and executing Python code.
 """
-
+import ast
 import re
 from typing import Any
 
@@ -58,24 +58,48 @@ class CoderAgent(BaseAgent):
         return CoderAgent._clean_code(code)
 
     @staticmethod
-    def _demo_code() -> str:
-        """Return a real, deterministic statistics demonstration."""
+    def _demo_code(goal: str = "") -> str:
+        """Generate a real statistics script using numbers from the task."""
 
-        return '''
+        match = re.search(r"\[[^\]]*\]", goal)
+        data_source = "task input"
+        if match:
+            try:
+                data = ast.literal_eval(match.group(0))
+            except (ValueError, SyntaxError) as exc:
+                raise ValueError(
+                    "Could not parse the numeric list in the task."
+                ) from exc
+
+            if (
+                not isinstance(data, list)
+                or not data
+                or not all(
+                    isinstance(value, (int, float))
+                    and not isinstance(value, bool)
+                    for value in data
+                )
+            ):
+                raise ValueError(
+                    "The task must contain a non-empty numeric list."
+                )
+        else:
+            # Keep a deterministic sample for demo tasks without a list.
+            data = [12, 15, 18, 20, 25, 30, 35]
+            data_source = "demo sample"
+
+        return f'''
 import statistics
 
-# Demonstration data only; not real user or external data.
-data = [12, 15, 18, 20, 25, 30, 35]
+data = {data!r}
 
-print("Data source: demo sample")
+print("Data source: {data_source}")
 print("Count:", len(data))
 print("Mean:", statistics.mean(data))
 print("Median:", statistics.median(data))
 print("Minimum:", min(data))
 print("Maximum:", max(data))
 '''
-
-    
     async def _generate_code(
         self,
         context: str,
@@ -159,7 +183,12 @@ print("Maximum:", max(data))
             )
 
         if demo_mode:
-            code = self._demo_code()
+            goal = (
+                task.get("goal", "")
+                if isinstance(task, dict)
+                else getattr(task, "goal", "")
+            )
+            code = self._demo_code(goal)
         else:
             try:
                 code = await self._generate_code(context)
@@ -194,13 +223,22 @@ print("Maximum:", max(data))
                 "ok": result["ok"],
                 "stdout": result["stdout"],
                 "stderr": result["stderr"],
+                "returncode": result.get("returncode"),
+                "timed_out": result.get("timed_out", False),
             }
             execution_records.append(record)
 
             if result["ok"]:
                 message = (
-                    "Demo statistics script executed successfully. "
-                    "The input data is a demo sample."
+                    (
+                        "Demo statistics script executed successfully. "
+                        "The input data is a demo sample."
+                        if "demo sample" in code
+                        else (
+                            "Demo statistics script executed successfully. "
+                            "The input data was provided in the task."
+                        )
+                    )
                     if demo_mode
                     else "Python code executed successfully."
                 )
@@ -213,6 +251,8 @@ print("Maximum:", max(data))
                         "code": code,
                         "stdout": result["stdout"],
                         "stderr": result["stderr"],
+                        "returncode": result.get("returncode"),
+                        "timed_out": result.get("timed_out", False),
                         "ok": True,
                         "execution_records": execution_records,
                         "simulated": False,
@@ -249,6 +289,8 @@ print("Maximum:", max(data))
         # Preserve the actual failed execution information.
         last_stdout = last_record.get("stdout", "")
         last_stderr = last_record.get("stderr", "")
+        last_returncode = last_record.get("returncode")
+        last_timed_out = last_record.get("timed_out", False)
 
         return AgentOutput(
             agent=self.name,
@@ -261,6 +303,8 @@ print("Maximum:", max(data))
                 "code": code,
                 "stdout": last_stdout,
                 "stderr": last_stderr,
+                "returncode": last_returncode,
+                "timed_out": last_timed_out,
                 "ok": False,
                 "execution_records": execution_records,
                 "simulated": False,
