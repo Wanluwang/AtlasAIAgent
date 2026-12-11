@@ -1,0 +1,230 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Atlas AI Agent Multi-Agent Collaboration Dashboard">
+    <title>Atlas AI Agent Dashboard</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+
+<body>
+    <div class="app-container">
+
+        <!-- Header -->
+        <header class="header">
+            <div class="brand">
+                <h1>Atlas AI Agent</h1>
+                <p>Multi-Agent Collaboration Platform</p>
+            </div>
+
+            <div class="system-status">
+                <span id="connection-status">Connecting...</span>
+                <span id="llm-mode">Unknown Mode</span>
+            </div>
+        </header>
+
+        <main>
+
+            <!-- Task Input -->
+            <section class="panel task-input-panel">
+                <h2>Create a Task</h2>
+
+                <label for="goal-input">What would you like Atlas to do?</label>
+
+                <textarea
+                    id="goal-input"
+                    placeholder="Describe your goal..."
+                    rows="4"
+                    maxlength="2000"
+                ></textarea>
+
+                <div class="examples">
+                    <h3>Example Tasks</h3>
+
+                    <div class="example-group">
+                        <h4>Research</h4>
+                        <button class="example-btn" data-goal="Research the latest developments in AI agents and summarize the key trends.">
+                            AI Research
+                        </button>
+                    </div>
+
+                    <div class="example-group">
+                        <h4>Development</h4>
+                        <button class="example-btn" data-goal="Design and implement a Python REST API with unit tests and documentation.">
+                            Build an API
+                        </button>
+                    </div>
+
+                    <div class="example-group">
+                        <h4>Analysis</h4>
+                        <button class="example-btn" data-goal="Analyze the advantages, limitations, and risks of multi-agent AI systems.">
+                            AI System Analysis
+                        </button>
+                    </div>
+                </div>
+
+                <div class="task-controls">
+                    <label class="toggle-label">
+                        <input type="checkbox" id="auto-approve">
+                        Automatically approve tasks
+                    </label>
+
+                    <button id="run-task-btn" type="button">
+                        Run Task
+                    </button>
+                </div>
+
+                <p id="task-message" role="status" aria-live="polite"></p>
+            </section>
+
+            <!-- Atlas's Answer -->
+            <section class="panel answer-panel" id="answer-panel">
+                <h2>Atlas's Answer</h2>
+
+                <div id="answer-content">
+                    <p class="empty-state">
+                        Atlas's answer will appear here after task completion.
+                    </p>
+                </div>
+            </section>
+
+            <!-- Active Task -->
+            <section class="panel">
+                <h2>Active Task</h2>
+                <p id="active-goal">No active task</p>
+
+                <div class="task-metadata">
+                    <span>Task ID: <strong id="task-id">—</strong></span>
+                    <span>Status: <strong id="task-status">Idle</strong></span>
+                </div>
+            </section>
+
+            <!-- Agent Status -->
+            <section class="panel">
+                <h2>Agent Collaboration</h2>
+
+                <div class="agent-grid">
+                    <article class="agent-card" data-agent="planner">
+                        <h3>Planner</h3>
+                        <span class="agent-status">Waiting</span>
+                    </article>
+
+                    <article class="agent-card" data-agent="browser">
+                        <h3>Browser</h3>
+                        <span class="agent-status">Waiting</span>
+                    </article>
+
+                    <article class="agent-card" data-agent="coder">
+                        <h3>Coder</h3>
+                        <span class="agent-status">Waiting</span>
+                    </article>
+
+                    <article class="agent-card" data-agent="safety">
+                        <h3>Safety</h3>
+                        <span class="agent-status">Waiting</span>
+                    </article>
+
+                    <article class="agent-card" data-agent="verifier">
+                        <h3>Verifier</h3>
+                        <span class="agent-status">Waiting</span>
+                    </article>
+                </div>
+            </section>
+
+            <!-- Execution Plan -->
+            <section class="panel">
+                <h2>Execution Plan</h2>
+                <div id="step-list">
+                    <p class="empty-state">Execution steps will appear here.</p>
+                </div>
+            </section>
+
+            <!-- Risk Assessment -->
+            <section class="panel">
+                <h2>Risk Assessment</h2>
+
+                
+                    <div class="risk-score">
+                        Final Risk Score: <strong id="risk-score">—</strong>
+                    </div>
+
+                    <div class="risk-details">
+                        <p>Rule-based Score: <strong id="rule-score">—</strong></p>
+                        <p>LLM Score: <strong id="model-score">—</strong></p>
+                        <p>Assessment Status: <strong id="assessment-status">—</strong></p>
+                        <p>Approval Required: <strong id="approval-required">—</strong></p>
+                        <p>Model Error: <strong id="model-error">None</strong></p>
+                    </div>
+
+                    <div>
+                        <h3>Risk Factors</h3>
+                        <ul id="risk-factors">
+                            <li>No risk assessment available.</li>
+                        </ul>
+                    </div>
+
+            </section>
+
+            <!-- Human Approval -->
+            <section class="panel" id="approval-panel">
+                <h2>Human Approval</h2>
+
+                <p id="approval-message">
+                    No approval required.
+                </p>
+
+                <div class="approval-controls">
+                    <button id="approve-btn" type="button" disabled>
+                        Approve
+                    </button>
+
+                    <button id="deny-btn" type="button" disabled>
+                        Deny
+                    </button>
+                </div>
+            </section>
+
+            <!-- Live Activity -->
+            <section class="panel">
+                <h2>Live Activity</h2>
+
+                <div
+                    id="activity-stream"
+                    class="activity-stream"
+                    aria-live="polite"
+                >
+                    <p class="empty-state">Waiting for task activity...</p>
+                </div>
+            </section>
+
+            <!-- Final Report -->
+            <section class="panel">
+                <h2>Final Report</h2>
+
+                <div id="final-report">
+                    <p class="empty-state">No completed task yet.</p>
+                </div>
+            </section>
+
+            <!-- Episodic Memory -->
+            <section class="panel">
+                <h2>Episodic Memory</h2>
+
+                <div id="episodic-summaries">
+                    <p class="empty-state">No memory summaries available.</p>
+                </div>
+            </section>
+
+        </main>
+
+        <footer>
+            <p>Atlas AI Agent · Multi-Agent Collaboration Platform</p>
+        </footer>
+
+    </div>
+
+    <script src="/static/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,332 @@
+
+:root {
+    --bg: #0b1020;
+    --surface: #151d30;
+    --surface-light: #1c2940;
+    --border: #2b3850;
+    --text: #e5eaf3;
+    --muted: #91a0b8;
+    --primary: #6d8cff;
+    --success: #34d399;
+    --warning: #fbbf24;
+    --danger: #fb7185;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+}
+
+button,
+textarea,
+input {
+    font: inherit;
+}
+
+button {
+    cursor: pointer;
+}
+
+.app-container {
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 24px;
+}
+
+.header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    padding: 20px 24px;
+    margin-bottom: 24px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+}
+
+.brand h1 {
+    margin: 0;
+    font-size: 24px;
+}
+
+.brand p {
+    margin: 4px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.system-status {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.system-status span {
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+main {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.panel {
+    min-width: 0;
+    padding: 22px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+}
+
+.panel h2 {
+    margin: 0 0 18px;
+    font-size: 17px;
+}
+
+.panel h3 {
+    font-size: 14px;
+}
+
+.task-input-panel {
+    grid-column: 1 / -1;
+}
+
+textarea {
+    display: block;
+    width: 100%;
+    min-height: 110px;
+    margin-top: 8px;
+    padding: 14px;
+    resize: vertical;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+.examples {
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+    margin-top: 18px;
+}
+
+.example-group h4 {
+    margin: 0 0 8px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.example-btn {
+    padding: 7px 12px;
+    color: var(--text);
+    background: var(--surface-light);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+}
+
+.example-btn:hover {
+    border-color: var(--primary);
+}
+
+.task-controls,
+.approval-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-top: 20px;
+}
+
+button#run-task-btn,
+.approval-controls button {
+    padding: 10px 20px;
+    color: white;
+    background: var(--primary);
+    border: 0;
+    border-radius: 8px;
+}
+
+.approval-controls button:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+}
+
+#deny-btn {
+    background: #be445c;
+}
+
+.task-metadata {
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.agent-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.agent-card {
+    padding: 14px;
+    background: var(--surface-light);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.agent-card h3 {
+    margin: 0 0 8px;
+}
+
+.agent-status {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.agent-status.status-completed {
+    color: var(--success);
+}
+
+.agent-status.status-completed-demo {
+    color: var(--warning);
+}
+
+.risk-score {
+    font-size: 24px;
+    font-weight: 700;
+}
+
+#risk-factors {
+    padding-left: 20px;
+    color: var(--muted);
+}
+
+#step-list,
+#activity-stream,
+#final-report,
+#episodic-summaries {
+    color: var(--muted);
+    min-width: 0;
+}
+
+#step-list {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+#step-list * {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+.step-output {
+    max-width: 100%;
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    overflow-x: auto;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.activity-stream {
+    max-height: 280px;
+    overflow-y: auto;
+}
+
+.empty-state {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+#task-message {
+    color: var(--warning);
+}
+
+footer {
+    padding: 24px 0;
+    color: var(--muted);
+    text-align: center;
+    font-size: 12px;
+}
+
+@media (max-width: 800px) {
+    .app-container {
+        padding: 14px;
+    }
+
+    main {
+        grid-template-columns: 1fr;
+    }
+
+    .task-input-panel {
+        grid-column: auto;
+    }
+
+    .agent-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 480px) {
+    .header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .agent-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .panel {
+        padding: 16px;
+    }
+}
+
+/* Execution Plan layout */
+#step-list {
+    width: 100%;
+    min-width: 0;
+}
+
+.step-item {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+}
+
+.step-item pre {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-all;
+    overflow-x: auto;
+}
+
+/* Atlas's Answer */
+.answer-panel {
+    grid-column: 1 / -1;
+}
